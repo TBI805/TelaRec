@@ -30,7 +30,7 @@ You can manually download the preprocessed atomic files from the following offic
 * **Baidu Wangpan**: [Baidu Wangpan Link](https://pan.baidu.com/s/1p51sWMgVFbAaHQmL4aD_-g) (Extraction Code / Password: `e272`)
 
 > [!TIP]
-> If you download the datasets manually, please ensure they are extracted and placed under the `dataset/` folder in the project root (e.g., `dataset/beauty/`, `dataset/gowalla-m/`) so the program can locate them correctly.
+> If you download the datasets manually, please ensure they are extracted and placed under the `dataset/` folder in the project root (e.g., `dataset/amazon-beauty-rating/`, `dataset/gowalla-m/`) so the program can locate them correctly.
 
 ---
 
@@ -46,12 +46,12 @@ python run_recbole.py --model=TelaRec --dataset=<dataset_name>
 
 * **Run on Amazon Beauty dataset**:
   ```bash
-  python run_recbole.py --model=TelaRec --dataset=beauty
+  python run_recbole.py --model=TelaRec --dataset=amazon-beauty-rating
   ```
 
 * **Run with custom hyperparameters** (e.g., modifying learning rate and embedding size):
   ```bash
-  python run_recbole.py --model=TelaRec --dataset=beauty --learning_rate=0.001 --embedding_size=64
+  python run_recbole.py --model=TelaRec --dataset=amazon-beauty-rating --learning_rate=0.001 --embedding_size=64
   ```
 
 ### ⚙️ Configuration & Optimal Hyperparameters
@@ -65,10 +65,10 @@ Here are the optimal settings for `c_init`, `alpha_init`, and `kappa_init` extra
 
 | Dataset | `c_init` | `alpha_init` | `kappa_init` | Example Run Command |
 | :--- | :---: | :---: | :---: | :--- |
-| **Beauty** | `1.0` | `0.001` | `0.1` | `python run_recbole.py --model=TelaRec --dataset=beauty --c_init=1.0 --alpha_init=0.001 --kappa_init=0.1` |
-| **Sports** | `0.5` | `0.0001` | `0.5` | `python run_recbole.py --model=TelaRec --dataset=sports --c_init=0.5 --alpha_init=0.0001 --kappa_init=0.5` |
-| **Video** | `0.1` | `0.001` | `0.5` | `python run_recbole.py --model=TelaRec --dataset=video --c_init=0.1 --alpha_init=0.001 --kappa_init=0.5` |
-| **Electronics** | `0.5` | `0.01` | `0.01` | `python run_recbole.py --model=TelaRec --dataset=elec --c_init=0.5 --alpha_init=0.01 --kappa_init=0.01` |
+| **Beauty** | `1.0` | `0.001` | `0.1` | `python run_recbole.py --model=TelaRec --dataset=amazon-beauty-rating --c_init=1.0 --alpha_init=0.001 --kappa_init=0.1` |
+| **Sports** | `0.5` | `0.0001` | `0.5` | `python run_recbole.py --model=TelaRec --dataset=amazon-sports-rating --c_init=0.5 --alpha_init=0.0001 --kappa_init=0.5` |
+| **Video** | `0.1` | `0.001` | `0.5` | `python run_recbole.py --model=TelaRec --dataset=amazon-video-rating --c_init=0.1 --alpha_init=0.001 --kappa_init=0.5` |
+| **Electronics** | `0.5` | `0.01` | `0.01` | `python run_recbole.py --model=TelaRec --dataset=amazon-electronics-rating --c_init=0.5 --alpha_init=0.01 --kappa_init=0.01` |
 | **Gowalla-M** | `0.1` | `0.01` | `0.001` | `python run_recbole.py --model=TelaRec --dataset=gowalla-m --c_init=0.1 --alpha_init=0.01 --kappa_init=0.001` |
 | **ML-1M** | `1.0` | `0.001` | `0.001` | `python run_recbole.py --model=TelaRec --dataset=ml-1m --c_init=1.0 --alpha_init=0.001 --kappa_init=0.001` |
 
