@@ -60,6 +60,8 @@ python run_recbole.py --model=TelaRec --dataset=<dataset_name>
 The default hyperparameters for TelaRec are stored in the configuration file:
 * Configuration File Path: [TelaRec.yaml](recbole/properties/model/TelaRec.yaml)
 
+* The code of RKRec is in [telarec.py](recbole/model/sequential_recommender/telarec.py)
+
 #### Optimal Hyperparameters for Benchmark Datasets
 
 Here are the optimal settings for `c_init`, `alpha_init`, and `kappa_init` extracted from [TelaRec.yaml](recbole/properties/model/TelaRec.yaml). You can run them by passing the hyperparameters directly in the command:
