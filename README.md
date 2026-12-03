@@ -2,6 +2,7 @@
 
 **Building Sequential Recommendation Models upon Thermoelastic Spectral Operators** (CIKM 2026 Full Research Paper, Oral Presentation)
 
+You can find our paper on [[ACM Digital Library](https://dl.acm.org/doi/10.1145/3799682.3841137)].
 
 ## 📊 Benchmark Datasets
 
