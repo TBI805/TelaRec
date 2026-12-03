@@ -5,14 +5,15 @@ Reference:
     Blelloch, Guy E. "Prefix sums and their applications." (1990).
     Martin, Eric, and Chris Cundy. "Parallelizing linear recurrent neural nets over sequence length." arXiv preprint arXiv:1709.04057 (2017).
 
-Reference code: 
+Reference code:
     https://github.com/proger/accelerated-scan/
-    
+
 """
 
 import torch
 import triton
 import triton.language as tl
+
 
 @triton.jit
 def unpack64(merged):
@@ -48,7 +49,9 @@ def forward_scan(
     outputs,
     SEQUENCE_LENGTH: tl.constexpr,
 ):
-    sequence_id = tl.num_programs(axis=1) * tl.program_id(axis=0) + tl.program_id(axis=1)
+    sequence_id = tl.num_programs(axis=1) * tl.program_id(axis=0) + tl.program_id(
+        axis=1
+    )
     strides = tl.arange(0, SEQUENCE_LENGTH) + sequence_id * SEQUENCE_LENGTH
 
     tokens_ = tl.load(tokens + strides)
@@ -67,9 +70,13 @@ def backward_scan(
     outputs,
     SEQUENCE_LENGTH: tl.constexpr,
 ):
-    sequence_id = tl.num_programs(axis=1) * tl.program_id(axis=0) + tl.program_id(axis=1)
+    sequence_id = tl.num_programs(axis=1) * tl.program_id(axis=0) + tl.program_id(
+        axis=1
+    )
     forward_strides = tl.arange(0, SEQUENCE_LENGTH) + sequence_id * SEQUENCE_LENGTH
-    reverse_strides = (tl.num_programs(axis=0) * tl.num_programs(axis=1) * SEQUENCE_LENGTH - 1) - forward_strides
+    reverse_strides = (
+        tl.num_programs(axis=0) * tl.num_programs(axis=1) * SEQUENCE_LENGTH - 1
+    ) - forward_strides
 
     tokens_ = tl.load(tokens + reverse_strides)
     gates_ = tl.load(gates + reverse_strides)
@@ -89,11 +96,13 @@ class Scan(torch.autograd.Function):
         assert tokens.is_contiguous()
 
         states = torch.zeros_like(tokens)
-        forward_scan[(B,C)](gates, tokens, states, SEQUENCE_LENGTH=T, enable_fp_fusion=False)
+        forward_scan[(B, C)](
+            gates, tokens, states, SEQUENCE_LENGTH=T, enable_fp_fusion=False
+        )
 
         ctx.save_for_backward(states, gates)
         return states
-    
+
     @staticmethod
     def backward(ctx, grad_output):
         states, gates = ctx.saved_tensors
@@ -104,10 +113,20 @@ class Scan(torch.autograd.Function):
         assert gates.is_contiguous()
 
         d_states = torch.empty_like(states)
-        padded_shifted_gates = torch.cat([gates, torch.ones_like(gates[:, :, :1])], dim=-1)[:, :, 1:].contiguous()
-        backward_scan[(B,C)](padded_shifted_gates, grad_output, d_states, SEQUENCE_LENGTH=T, enable_fp_fusion=False)
+        padded_shifted_gates = torch.cat(
+            [gates, torch.ones_like(gates[:, :, :1])], dim=-1
+        )[:, :, 1:].contiguous()
+        backward_scan[(B, C)](
+            padded_shifted_gates,
+            grad_output,
+            d_states,
+            SEQUENCE_LENGTH=T,
+            enable_fp_fusion=False,
+        )
 
-        padded_outputs = torch.cat([torch.zeros_like(states[:, :, :1]), states], dim=-1)[:, :, :-1]
+        padded_outputs = torch.cat(
+            [torch.zeros_like(states[:, :, :1]), states], dim=-1
+        )[:, :, :-1]
         d_gates = padded_outputs * d_states
 
         d_tokens = d_states

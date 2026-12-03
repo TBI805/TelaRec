@@ -51,7 +51,7 @@ class BSARec(SequentialRecommender):
             hidden_act=self.hidden_act,
             layer_norm_eps=self.layer_norm_eps,
             alpha=self.alpha,
-            c=self.c
+            c=self.c,
         )
 
         self.LayerNorm = nn.LayerNorm(self.hidden_size, eps=self.layer_norm_eps)

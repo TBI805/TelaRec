@@ -4,6 +4,7 @@ from recbole.model.loss import BPRLoss
 import torch
 import torch.nn as nn
 
+
 class FMLPRec(SequentialRecommender):
     def __init__(self, config, dataset):
         super(FMLPRec, self).__init__(config, dataset)
@@ -21,13 +22,16 @@ class FMLPRec(SequentialRecommender):
         self.LayerNorm = nn.LayerNorm(self.hidden_size, eps=1e-12)
         self.dropout = nn.Dropout(self.dropout_prob)
 
-        self.filter_layers = nn.ModuleList([
-            FilterLayer(
-                d_model=self.hidden_size,
-                dropout=self.dropout_prob,
-                seq_len=self.seq_len,
-            ) for _ in range(self.num_layers)
-        ])
+        self.filter_layers = nn.ModuleList(
+            [
+                FilterLayer(
+                    d_model=self.hidden_size,
+                    dropout=self.dropout_prob,
+                    seq_len=self.seq_len,
+                )
+                for _ in range(self.num_layers)
+            ]
+        )
 
         if self.loss_type == "BPR":
             self.loss_fct = BPRLoss()
@@ -96,30 +100,34 @@ class FMLPRec(SequentialRecommender):
         )  # [B, n_items]
         return scores
 
+
 class FilterLayer(nn.Module):
     def __init__(self, d_model, dropout, seq_len):
         super(FilterLayer, self).__init__()
         self.d_model = d_model
         self.seq_len = seq_len
-        self.complex_weight = nn.Parameter(torch.randn(1, seq_len//2 + 1, d_model, 2, dtype=torch.float32) * 0.02)
+        self.complex_weight = nn.Parameter(
+            torch.randn(1, seq_len // 2 + 1, d_model, 2, dtype=torch.float32) * 0.02
+        )
         self.out_dropout = nn.Dropout(dropout)
         self.LayerNorm = nn.LayerNorm(d_model, eps=1e-12)
         self.ffn = FeedForward(d_model=d_model, inner_size=d_model * 4, dropout=dropout)
 
     def forward(self, input_tensor):
         # [batch, seq_len, hidden]
-        #sequence_emb_fft = torch.rfft(input_tensor, 2, onesided=False)  # [:, :, :, 0]
-        #sequence_emb_fft = torch.fft(sequence_emb_fft.transpose(1, 2), 2)[:, :, :, 0].transpose(1, 2)
+        # sequence_emb_fft = torch.rfft(input_tensor, 2, onesided=False)  # [:, :, :, 0]
+        # sequence_emb_fft = torch.fft(sequence_emb_fft.transpose(1, 2), 2)[:, :, :, 0].transpose(1, 2)
         batch, seq_len, d_model = input_tensor.shape
-        x = torch.fft.rfft(input_tensor, dim=1, norm='ortho')
+        x = torch.fft.rfft(input_tensor, dim=1, norm="ortho")
         weight = torch.view_as_complex(self.complex_weight)
         x = x * weight
-        sequence_emb_fft = torch.fft.irfft(x, n=seq_len, dim=1, norm='ortho')
+        sequence_emb_fft = torch.fft.irfft(x, n=seq_len, dim=1, norm="ortho")
         hidden_states = self.out_dropout(sequence_emb_fft)
         hidden_states = self.LayerNorm(hidden_states + input_tensor)
 
         hidden_states = self.ffn(hidden_states)
         return hidden_states
+
 
 class FeedForward(nn.Module):
     def __init__(self, d_model, inner_size, dropout=0.2):

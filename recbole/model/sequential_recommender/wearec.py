@@ -34,25 +34,30 @@ class WEARecLayer(nn.Module):
 
         # Wavelet complex weight
         self.complex_weight = nn.Parameter(
-            torch.randn(1, self.num_heads, self.seq_len // 2, self.head_dim, dtype=torch.float32) * 0.02
+            torch.randn(
+                1, self.num_heads, self.seq_len // 2, self.head_dim, dtype=torch.float32
+            )
+            * 0.02
         )
 
         # Base multiplicative filter & additive bias for FFT
         self.base_filter = nn.Parameter(torch.ones(self.num_heads, self.freq_bins, 1))
-        self.base_bias = nn.Parameter(torch.full((self.num_heads, self.freq_bins, 1), -0.1))
+        self.base_bias = nn.Parameter(
+            torch.full((self.num_heads, self.freq_bins, 1), -0.1)
+        )
 
         if self.adaptive:
             # Adaptive MLP: produces 2 values per head & frequency bin
             self.adaptive_mlp = nn.Sequential(
                 nn.Linear(self.hidden_size, self.hidden_size),
                 nn.GELU(),
-                nn.Linear(self.hidden_size, self.num_heads * self.freq_bins * 2)
+                nn.Linear(self.hidden_size, self.num_heads * self.freq_bins * 2),
             )
 
-        if self.combine_mode == 'gate':
+        if self.combine_mode == "gate":
             # alpha is used directly for gating
             self.proj_concat = None
-        elif self.combine_mode == 'concat':
+        elif self.combine_mode == "concat":
             # A projection to bring concatenated (local + global) features back to embed_dim
             self.proj_concat = nn.Linear(2 * self.hidden_size, self.hidden_size)
         else:
@@ -99,10 +104,12 @@ class WEARecLayer(nn.Module):
         batch, seq_len, hidden = input_tensor.shape
 
         # Reshape to separate heads: (B, num_heads, seq_len, head_dim)
-        x_heads = input_tensor.view(batch, seq_len, self.num_heads, self.head_dim).permute(0, 2, 1, 3)
+        x_heads = input_tensor.view(
+            batch, seq_len, self.num_heads, self.head_dim
+        ).permute(0, 2, 1, 3)
 
         # ---- (1) FFT-based global features ----
-        F_fft = torch.fft.rfft(x_heads, dim=2, norm='ortho')
+        F_fft = torch.fft.rfft(x_heads, dim=2, norm="ortho")
 
         if self.adaptive:
             context = input_tensor.mean(dim=1)
@@ -111,34 +118,48 @@ class WEARecLayer(nn.Module):
             adaptive_scale = adapt_params[..., 0:1]
             adaptive_bias = adapt_params[..., 1:2]
         else:
-            adaptive_scale = torch.zeros(batch, self.num_heads, self.freq_bins, 1, device=input_tensor.device)
-            adaptive_bias = torch.zeros(batch, self.num_heads, self.freq_bins, 1, device=input_tensor.device)
+            adaptive_scale = torch.zeros(
+                batch, self.num_heads, self.freq_bins, 1, device=input_tensor.device
+            )
+            adaptive_bias = torch.zeros(
+                batch, self.num_heads, self.freq_bins, 1, device=input_tensor.device
+            )
 
         effective_filter = self.base_filter * (1 + adaptive_scale)
         effective_bias = self.base_bias + adaptive_bias
 
         F_fft_mod = F_fft * effective_filter + effective_bias
 
-        x_fft = torch.fft.irfft(F_fft_mod, dim=2, n=self.seq_len, norm='ortho')
+        x_fft = torch.fft.irfft(F_fft_mod, dim=2, n=self.seq_len, norm="ortho")
 
         # ---- (2) Wavelet-based local features ----
         x_wavelet = self.wavelet_transform(x_heads)
 
         # ---- (3) Combine local/global ----
-        if self.combine_mode == 'gate':
+        if self.combine_mode == "gate":
             x_combined = (1.0 - self.alpha) * x_wavelet + self.alpha * x_fft
         else:  # concat
-            x_wavelet_reshaped = x_wavelet.permute(0, 2, 1, 3).contiguous().reshape(batch, seq_len, hidden)
-            x_fft_reshaped = x_fft.permute(0, 2, 1, 3).contiguous().reshape(batch, seq_len, hidden)
+            x_wavelet_reshaped = (
+                x_wavelet.permute(0, 2, 1, 3)
+                .contiguous()
+                .reshape(batch, seq_len, hidden)
+            )
+            x_fft_reshaped = (
+                x_fft.permute(0, 2, 1, 3).contiguous().reshape(batch, seq_len, hidden)
+            )
 
             x_cat = torch.cat([x_wavelet_reshaped, x_fft_reshaped], dim=-1)
             x_combined_proj = self.proj_concat(x_cat)
 
-            x_combined = x_combined_proj.view(batch, seq_len, self.num_heads, self.head_dim)
+            x_combined = x_combined_proj.view(
+                batch, seq_len, self.num_heads, self.head_dim
+            )
             x_combined = x_combined.permute(0, 2, 1, 3)
 
         # Reshape: merge heads back into the embedding dimension.
-        x_out = x_combined.permute(0, 2, 1, 3).contiguous().reshape(batch, seq_len, hidden)
+        x_out = (
+            x_combined.permute(0, 2, 1, 3).contiguous().reshape(batch, seq_len, hidden)
+        )
 
         hidden_states = self.out_dropout(x_out)
         hidden_states = hidden_states + input_tensor
@@ -156,7 +177,7 @@ class WEARecBlock(nn.Module):
             config["inner_size"],
             config["hidden_dropout_prob"],
             config["hidden_act"],
-            config["layer_norm_eps"]
+            config["layer_norm_eps"],
         )
 
     def forward(self, hidden_states):
@@ -169,7 +190,9 @@ class WEARecEncoder(nn.Module):
     def __init__(self, config):
         super(WEARecEncoder, self).__init__()
         block = WEARecBlock(config)
-        self.blocks = nn.ModuleList([copy.deepcopy(block) for _ in range(config["n_layers"])])
+        self.blocks = nn.ModuleList(
+            [copy.deepcopy(block) for _ in range(config["n_layers"])]
+        )
 
     def forward(self, hidden_states, output_all_encoded_layers=False):
         all_encoder_layers = [hidden_states]
@@ -200,7 +223,9 @@ class WEARec(SequentialRecommender):
         self.loss_type = config["loss_type"]
 
         # Embeddings & Encoder
-        self.item_embedding = nn.Embedding(self.n_items, self.hidden_size, padding_idx=0)
+        self.item_embedding = nn.Embedding(
+            self.n_items, self.hidden_size, padding_idx=0
+        )
         self.position_embedding = nn.Embedding(self.max_seq_length, self.hidden_size)
         self.item_encoder = WEARecEncoder(config)
 
@@ -227,7 +252,9 @@ class WEARec(SequentialRecommender):
             module.bias.data.zero_()
 
     def forward(self, item_seq, item_seq_len):
-        position_ids = torch.arange(item_seq.size(1), dtype=torch.long, device=item_seq.device)
+        position_ids = torch.arange(
+            item_seq.size(1), dtype=torch.long, device=item_seq.device
+        )
         position_ids = position_ids.unsqueeze(0).expand_as(item_seq)
         position_embedding = self.position_embedding(position_ids)
 
@@ -237,7 +264,9 @@ class WEARec(SequentialRecommender):
         input_emb = self.LayerNorm(input_emb)
         input_emb = self.dropout(input_emb)
 
-        item_encoded_layers = self.item_encoder(input_emb, output_all_encoded_layers=True)
+        item_encoded_layers = self.item_encoder(
+            input_emb, output_all_encoded_layers=True
+        )
 
         output = item_encoded_layers[-1]
         output = self.gather_indexes(output, item_seq_len - 1)

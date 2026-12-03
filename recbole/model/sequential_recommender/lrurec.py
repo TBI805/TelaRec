@@ -22,9 +22,11 @@ class LRURec(SequentialRecommender):
             self.n_items, self.hidden_size, padding_idx=0
         )
 
-        self.encoder = LRUModel(hidden_size=self.hidden_size,
-                                n_layers=self.n_layers,
-                                dropout_prob=self.hidden_dropout_prob)
+        self.encoder = LRUModel(
+            hidden_size=self.hidden_size,
+            n_layers=self.n_layers,
+            dropout_prob=self.hidden_dropout_prob,
+        )
 
         self.layer_norm = nn.LayerNorm(self.hidden_size)
         self.dropout = nn.Dropout(self.hidden_dropout_prob)
@@ -48,24 +50,24 @@ class LRURec(SequentialRecommender):
 
     def truncated_normal_init(self, mean=0, std=0.02, lower=-0.04, upper=0.04):
         with torch.no_grad():
-            l = (1. + math.erf(((lower - mean) / std) / math.sqrt(2.))) / 2.
-            u = (1. + math.erf(((upper - mean) / std) / math.sqrt(2.))) / 2.
+            l = (1.0 + math.erf(((lower - mean) / std) / math.sqrt(2.0))) / 2.0
+            u = (1.0 + math.erf(((upper - mean) / std) / math.sqrt(2.0))) / 2.0
 
             for n, p in self.named_parameters():
-                if not 'layer_norm' in n and 'params_log' not in n:
+                if not "layer_norm" in n and "params_log" not in n:
                     if torch.is_complex(p):
                         p.real.uniform_(2 * l - 1, 2 * u - 1)
                         p.imag.uniform_(2 * l - 1, 2 * u - 1)
                         p.real.erfinv_()
                         p.imag.erfinv_()
-                        p.real.mul_(std * math.sqrt(2.))
-                        p.imag.mul_(std * math.sqrt(2.))
+                        p.real.mul_(std * math.sqrt(2.0))
+                        p.imag.mul_(std * math.sqrt(2.0))
                         p.real.add_(mean)
                         p.imag.add_(mean)
                     else:
                         p.uniform_(2 * l - 1, 2 * u - 1)
                         p.erfinv_()
-                        p.mul_(std * math.sqrt(2.))
+                        p.mul_(std * math.sqrt(2.0))
                         p.add_(mean)
 
     @staticmethod
@@ -122,28 +124,34 @@ class LRURec(SequentialRecommender):
         seq_output = self.forward(item_seq)
         test_item_emb = self.item_embedding(test_item)
         test_item_bias = self.bias[test_item]
-        scores = (torch.mul(seq_output, test_item_emb) + test_item_bias).sum(dim=1)  # [B]
+        scores = (torch.mul(seq_output, test_item_emb) + test_item_bias).sum(
+            dim=1
+        )  # [B]
         return scores
 
     def full_sort_predict(self, interaction):
         item_seq = interaction[self.ITEM_SEQ]
         seq_output = self.forward(item_seq)
         test_items_emb = self.item_embedding.weight
-        scores = torch.matmul(seq_output, test_items_emb.transpose(0, 1)) + self.bias  # [B n_items]
+        scores = (
+            torch.matmul(seq_output, test_items_emb.transpose(0, 1)) + self.bias
+        )  # [B n_items]
         return scores
 
 
 class LRUModel(nn.Module):
     def __init__(self, hidden_size: int, n_layers: int, dropout_prob: float):
         super(LRUModel, self).__init__()
-        self.lru_blocks = nn.ModuleList([LRUBlock(hidden_size, dropout_prob) for _ in range(n_layers)])
+        self.lru_blocks = nn.ModuleList(
+            [LRUBlock(hidden_size, dropout_prob) for _ in range(n_layers)]
+        )
 
     def forward(self, x, mask):
         # left padding to the power of 2
         seq_len = x.size(1)
         log2_L = int(np.ceil(np.log2(seq_len)))
-        x = F.pad(x, (0, 0, 2 ** log2_L - x.size(1), 0, 0, 0))
-        mask_ = F.pad(mask, (2 ** log2_L - mask.size(1), 0, 0, 0))
+        x = F.pad(x, (0, 0, 2**log2_L - x.size(1), 0, 0, 0))
+        mask_ = F.pad(mask, (2**log2_L - mask.size(1), 0, 0, 0))
 
         # LRU blocks with pffn
         for lru_block in self.lru_blocks:
@@ -155,10 +163,10 @@ class LRUModel(nn.Module):
 class LRUBlock(nn.Module):
     def __init__(self, hidden_size: int, dropout_prob: float):
         super(LRUBlock, self).__init__()
-        self.lru_layer = LRULayer(
-            d_model=hidden_size, dropout=dropout_prob)
+        self.lru_layer = LRULayer(d_model=hidden_size, dropout=dropout_prob)
         self.feed_forward = PositionWiseFeedForward(
-            d_model=hidden_size, d_ff=hidden_size * 4, dropout=dropout_prob)
+            d_model=hidden_size, d_ff=hidden_size * 4, dropout=dropout_prob
+        )
 
     def forward(self, x, mask):
         x = self.lru_layer(x, mask)
@@ -167,12 +175,7 @@ class LRUBlock(nn.Module):
 
 
 class LRULayer(nn.Module):
-    def __init__(self,
-                 d_model,
-                 dropout=0.1,
-                 use_bias=True,
-                 r_min=0.8,
-                 r_max=0.99):
+    def __init__(self, d_model, dropout=0.1, use_bias=True, r_min=0.8, r_max=0.99):
         super().__init__()
         self.embed_size = d_model
         self.hidden_size = 2 * d_model
@@ -181,15 +184,19 @@ class LRULayer(nn.Module):
         # init nu, theta, gamma
         u1 = torch.rand(self.hidden_size)
         u2 = torch.rand(self.hidden_size)
-        nu_log = torch.log(-0.5 * torch.log(u1 * (r_max ** 2 - r_min ** 2) + r_min ** 2))
+        nu_log = torch.log(-0.5 * torch.log(u1 * (r_max**2 - r_min**2) + r_min**2))
         theta_log = torch.log(u2 * torch.tensor(np.pi) * 2)
         diag_lambda = torch.exp(torch.complex(-torch.exp(nu_log), torch.exp(theta_log)))
         gamma_log = torch.log(torch.sqrt(1 - torch.abs(diag_lambda) ** 2))
         self.params_log = nn.Parameter(torch.vstack((nu_log, theta_log, gamma_log)))
 
         # Init B, C, D
-        self.in_proj = nn.Linear(self.embed_size, self.hidden_size, bias=use_bias).to(torch.cfloat)
-        self.out_proj = nn.Linear(self.hidden_size, self.embed_size, bias=use_bias).to(torch.cfloat)
+        self.in_proj = nn.Linear(self.embed_size, self.hidden_size, bias=use_bias).to(
+            torch.cfloat
+        )
+        self.out_proj = nn.Linear(self.hidden_size, self.embed_size, bias=use_bias).to(
+            torch.cfloat
+        )
         # self.out_vector = nn.Parameter(torch.rand(self.embed_size))
         self.out_vector = nn.Identity()
 
@@ -201,13 +208,14 @@ class LRULayer(nn.Module):
     def lru_parallel(i, h, lamb, mask, B, L, D):
         # Parallel algorithm, see: https://kexue.fm/archives/9554#%E5%B9%B6%E8%A1%8C%E5%8C%96
         # The original implementation is slightly slower and does not consider 0 padding
-        l = 2 ** i
+        l = 2**i
         h = h.reshape(B * L // l, l, D)  # (B, L, D) -> (B * L // 2, 2, D)
         mask_ = mask.reshape(B * L // l, l)  # (B, L) -> (B * L // 2, 2)
-        h1, h2 = h[:, :l // 2], h[:, l // 2:]  # Divide data in half
+        h1, h2 = h[:, : l // 2], h[:, l // 2 :]  # Divide data in half
 
-        if i > 1: lamb = torch.cat((lamb, lamb * lamb[-1]), 0)
-        h2 = h2 + lamb * h1[:, -1:] * mask_[:, l // 2 - 1:l // 2].unsqueeze(-1)
+        if i > 1:
+            lamb = torch.cat((lamb, lamb * lamb[-1]), 0)
+        h2 = h2 + lamb * h1[:, -1:] * mask_[:, l // 2 - 1 : l // 2].unsqueeze(-1)
         h = torch.cat([h1, h2], dim=1)
         return h, lamb
 

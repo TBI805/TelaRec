@@ -11,6 +11,7 @@ from recbole.utils import FeatureType, FeatureSource
 from timm.models.layers import trunc_normal_
 import torch.nn.functional as F
 
+
 class MLPLayers(nn.Module):
     r"""MLPLayers
 
@@ -402,8 +403,8 @@ class MultiHeadAttention(nn.Module):
         self.query = nn.Linear(hidden_size, self.all_head_size)
         self.key = nn.Linear(hidden_size, self.all_head_size)
         self.value = nn.Linear(hidden_size, self.all_head_size)
-        self.softmax = nn.Softmax(dim=-1)   #row-wise
-        self.softmax_col = nn.Softmax(dim=-2)   #column-wise
+        self.softmax = nn.Softmax(dim=-1)  # row-wise
+        self.softmax_col = nn.Softmax(dim=-2)  # column-wise
         self.attn_dropout = nn.Dropout(attn_dropout_prob)
         self.scale = np.sqrt(hidden_size)
         self.dense = nn.Linear(hidden_size, hidden_size)
@@ -427,33 +428,40 @@ class MultiHeadAttention(nn.Module):
         key_layer = self.transpose_for_scores(mixed_key_layer).permute(0, 2, 3, 1)
         value_layer = self.transpose_for_scores(mixed_value_layer).permute(0, 2, 1, 3)
 
-#         # Standard Attention
-#         # Take the dot product between "query" and "key" to get the raw attention scores.
-#         attention_scores = torch.matmul(query_layer, key_layer)
-#         # attention_scores = 0
-#         attention_scores = attention_scores / self.sqrt_attention_head_size
-#         X=self.softmax(attention_scores)
-#         # Apply the attention mask is (precomputed for all layers in BertModel forward() function)
-#         # [batch_size heads seq_len seq_len] scores
-#         # [batch_size 1 1 seq_len]
-#         attention_scores = attention_scores + attention_mask
-#         # Normalize the attention scores to probabilities.
-#         attention_probs = self.softmax(attention_scores)
-#         # This is actually dropping out entire tokens to attend to, which might
-#         # seem a bit unusual, but is taken from the original Transformer paper.
-#         attention_probs = self.attn_dropout(attention_probs)
-#         context_layer = torch.matmul(attention_probs, value_layer)
+        #         # Standard Attention
+        #         # Take the dot product between "query" and "key" to get the raw attention scores.
+        #         attention_scores = torch.matmul(query_layer, key_layer)
+        #         # attention_scores = 0
+        #         attention_scores = attention_scores / self.sqrt_attention_head_size
+        #         X=self.softmax(attention_scores)
+        #         # Apply the attention mask is (precomputed for all layers in BertModel forward() function)
+        #         # [batch_size heads seq_len seq_len] scores
+        #         # [batch_size 1 1 seq_len]
+        #         attention_scores = attention_scores + attention_mask
+        #         # Normalize the attention scores to probabilities.
+        #         attention_probs = self.softmax(attention_scores)
+        #         # This is actually dropping out entire tokens to attend to, which might
+        #         # seem a bit unusual, but is taken from the original Transformer paper.
+        #         attention_probs = self.attn_dropout(attention_probs)
+        #         context_layer = torch.matmul(attention_probs, value_layer)
 
         # Our Elu Norm Attention
         elu = nn.ELU()
         # relu = nn.ReLU()
         elu_query = elu(query_layer)
         elu_key = elu(key_layer)
-        query_norm_inverse = 1/torch.norm(elu_query, dim=3,p=2) #(L2 norm)
-        key_norm_inverse = 1/torch.norm(elu_key, dim=2,p=2)
-        normalized_query_layer = torch.einsum('mnij,mni->mnij',elu_query,query_norm_inverse)
-        normalized_key_layer = torch.einsum('mnij,mnj->mnij',elu_key,key_norm_inverse)
-        context_layer = torch.matmul(normalized_query_layer,torch.matmul(normalized_key_layer,value_layer))/ self.sqrt_attention_head_size
+        query_norm_inverse = 1 / torch.norm(elu_query, dim=3, p=2)  # (L2 norm)
+        key_norm_inverse = 1 / torch.norm(elu_key, dim=2, p=2)
+        normalized_query_layer = torch.einsum(
+            "mnij,mni->mnij", elu_query, query_norm_inverse
+        )
+        normalized_key_layer = torch.einsum("mnij,mnj->mnij", elu_key, key_norm_inverse)
+        context_layer = (
+            torch.matmul(
+                normalized_query_layer, torch.matmul(normalized_key_layer, value_layer)
+            )
+            / self.sqrt_attention_head_size
+        )
 
         context_layer = context_layer.permute(0, 2, 1, 3).contiguous()
         new_context_layer_shape = context_layer.size()[:-2] + (self.all_head_size,)
@@ -563,6 +571,7 @@ class TransformerLayer(nn.Module):
         attention_output = self.multi_head_attention(hidden_states, attention_mask)
         feedforward_output = self.feed_forward(attention_output)
         return feedforward_output
+
 
 class TransformerEncoder(nn.Module):
     r"""One TransformerEncoder consists of several TransformerLayers.

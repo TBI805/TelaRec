@@ -14,107 +14,171 @@ recbole.model.layers
 #############################
 Common Layers in recommender system
 """
+
 import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as fn
+
 
 class FilterMixerLayer(nn.Module):
     def __init__(self, hidden_size, i, config):
         super(FilterMixerLayer, self).__init__()
         # 做完self-attention 做一个前馈全连接 LayerNorm 输出
         self.config = config
-        self.filter_mixer = config['filter_mixer']
-        self.max_item_list_length = config['MAX_ITEM_LIST_LENGTH']
+        self.filter_mixer = config["filter_mixer"]
+        self.max_item_list_length = config["MAX_ITEM_LIST_LENGTH"]
 
-        self.complex_weight = nn.Parameter(torch.randn(1, self.max_item_list_length // 2 + 1, hidden_size, 2, dtype=torch.float32) * 0.02)
-        if self.filter_mixer == 'G':
-            self.complex_weight_G = nn.Parameter(torch.randn(1, self.max_item_list_length // 2 + 1, hidden_size, 2, dtype=torch.float32) * 0.02)
-        elif self.filter_mixer == 'L':
-            self.complex_weight_L = nn.Parameter(torch.randn(1, self.max_item_list_length // 2 + 1, hidden_size, 2, dtype=torch.float32) * 0.02)
-        elif self.filter_mixer == 'M':
-            self.complex_weight_G = nn.Parameter(torch.randn(1, self.max_item_list_length // 2 + 1, hidden_size, 2, dtype=torch.float32) * 0.02)
-            self.complex_weight_L = nn.Parameter(torch.randn(1, self.max_item_list_length // 2 + 1, hidden_size, 2, dtype=torch.float32) * 0.02)
+        self.complex_weight = nn.Parameter(
+            torch.randn(
+                1,
+                self.max_item_list_length // 2 + 1,
+                hidden_size,
+                2,
+                dtype=torch.float32,
+            )
+            * 0.02
+        )
+        if self.filter_mixer == "G":
+            self.complex_weight_G = nn.Parameter(
+                torch.randn(
+                    1,
+                    self.max_item_list_length // 2 + 1,
+                    hidden_size,
+                    2,
+                    dtype=torch.float32,
+                )
+                * 0.02
+            )
+        elif self.filter_mixer == "L":
+            self.complex_weight_L = nn.Parameter(
+                torch.randn(
+                    1,
+                    self.max_item_list_length // 2 + 1,
+                    hidden_size,
+                    2,
+                    dtype=torch.float32,
+                )
+                * 0.02
+            )
+        elif self.filter_mixer == "M":
+            self.complex_weight_G = nn.Parameter(
+                torch.randn(
+                    1,
+                    self.max_item_list_length // 2 + 1,
+                    hidden_size,
+                    2,
+                    dtype=torch.float32,
+                )
+                * 0.02
+            )
+            self.complex_weight_L = nn.Parameter(
+                torch.randn(
+                    1,
+                    self.max_item_list_length // 2 + 1,
+                    hidden_size,
+                    2,
+                    dtype=torch.float32,
+                )
+                * 0.02
+            )
 
-        self.out_dropout = nn.Dropout(config['attn_dropout_prob'])
+        self.out_dropout = nn.Dropout(config["attn_dropout_prob"])
         self.LayerNorm = nn.LayerNorm(hidden_size, eps=1e-12)
-        self.n_layers = config['n_layers']
+        self.n_layers = config["n_layers"]
 
-        self.dynamic_ratio = config['dynamic_ratio']
-        self.slide_step = ((self.max_item_list_length // 2 + 1) * (1 - self.dynamic_ratio)) // (self.n_layers - 1)
+        self.dynamic_ratio = config["dynamic_ratio"]
+        self.slide_step = (
+            (self.max_item_list_length // 2 + 1) * (1 - self.dynamic_ratio)
+        ) // (self.n_layers - 1)
 
         self.static_ratio = 1 / self.n_layers
         self.filter_size = self.static_ratio * (self.max_item_list_length // 2 + 1)
 
-        self.slide_mode = config['slide_mode']
-        if self.slide_mode == 'one':
+        self.slide_mode = config["slide_mode"]
+        if self.slide_mode == "one":
             G_i = i
             L_i = self.n_layers - 1 - i
-        elif self.slide_mode == 'two':
+        elif self.slide_mode == "two":
             G_i = self.n_layers - 1 - i
             L_i = i
-        elif self.slide_mode == 'three':
+        elif self.slide_mode == "three":
             G_i = self.n_layers - 1 - i
             L_i = self.n_layers - 1 - i
-        elif self.slide_mode == 'four':
+        elif self.slide_mode == "four":
             G_i = i
             L_i = i
         # print("slide_mode:", self.slide_mode, len(self.slide_mode), type(self.slide_mode))
 
-
-        if self.filter_mixer == 'G' or self.filter_mixer == 'M':
+        if self.filter_mixer == "G" or self.filter_mixer == "M":
             self.w = self.dynamic_ratio
             self.s = self.slide_step
-            if self.filter_mixer == 'M':
-                self.G_left = int(((self.max_item_list_length // 2 + 1) * (1 - self.w)) - (G_i * self.s))
+            if self.filter_mixer == "M":
+                self.G_left = int(
+                    ((self.max_item_list_length // 2 + 1) * (1 - self.w))
+                    - (G_i * self.s)
+                )
                 self.G_right = int((self.max_item_list_length // 2 + 1) - G_i * self.s)
-            self.left = int(((self.max_item_list_length // 2 + 1) * (1 - self.w)) - (G_i * self.s))
+            self.left = int(
+                ((self.max_item_list_length // 2 + 1) * (1 - self.w)) - (G_i * self.s)
+            )
             self.right = int((self.max_item_list_length // 2 + 1) - G_i * self.s)
 
-
-        if self.filter_mixer == 'L' or self.filter_mixer == 'M':
+        if self.filter_mixer == "L" or self.filter_mixer == "M":
             self.w = self.static_ratio
             self.s = self.filter_size
-            if self.filter_mixer == 'M':
-                self.L_left = int(((self.max_item_list_length // 2 + 1) * (1 - self.w)) - (L_i * self.s))
+            if self.filter_mixer == "M":
+                self.L_left = int(
+                    ((self.max_item_list_length // 2 + 1) * (1 - self.w))
+                    - (L_i * self.s)
+                )
                 self.L_right = int((self.max_item_list_length // 2 + 1) - L_i * self.s)
 
-            self.left = int(((self.max_item_list_length // 2 + 1) * (1 - self.w)) - (L_i * self.s))
+            self.left = int(
+                ((self.max_item_list_length // 2 + 1) * (1 - self.w)) - (L_i * self.s)
+            )
             self.right = int((self.max_item_list_length // 2 + 1) - L_i * self.s)
-            print("====================================================================================G_left, right",
-                  self.G_left, self.G_right, self.G_right - self.G_left)
-            print("====================================================================================L_left, Light",
-                  self.L_left, self.L_right, self.L_right - self.L_left)
+            print(
+                "====================================================================================G_left, right",
+                self.G_left,
+                self.G_right,
+                self.G_right - self.G_left,
+            )
+            print(
+                "====================================================================================L_left, Light",
+                self.L_left,
+                self.L_right,
+                self.L_right - self.L_left,
+            )
 
     def forward(self, input_tensor):
         # print("input_tensor", input_tensor.shape)
         batch, seq_len, hidden = input_tensor.shape
-        x = torch.fft.rfft(input_tensor, dim=1, norm='ortho')
+        x = torch.fft.rfft(input_tensor, dim=1, norm="ortho")
 
-        if self.filter_mixer == 'M':
+        if self.filter_mixer == "M":
             weight_g = torch.view_as_complex(self.complex_weight_G)
             weight_l = torch.view_as_complex(self.complex_weight_L)
             G_x = x
             L_x = x.clone()
-            G_x[:, :self.G_left, :] = 0
-            G_x[:, self.G_right:, :] = 0
+            G_x[:, : self.G_left, :] = 0
+            G_x[:, self.G_right :, :] = 0
             output = G_x * weight_g
 
-            L_x[:, :self.L_left, :] = 0
-            L_x[:, self.L_right:, :] = 0
+            L_x[:, : self.L_left, :] = 0
+            L_x[:, self.L_right :, :] = 0
             output += L_x * weight_l
-
 
         else:
             weight = torch.view_as_complex(self.complex_weight)
-            x[:, :self.left, :] = 0
-            x[:, self.right:, :] = 0
+            x[:, : self.left, :] = 0
+            x[:, self.right :, :] = 0
             output = x * weight
 
-        sequence_emb_fft = torch.fft.irfft(output, n=seq_len, dim=1, norm='ortho')
+        sequence_emb_fft = torch.fft.irfft(output, n=seq_len, dim=1, norm="ortho")
         hidden_states = self.out_dropout(sequence_emb_fft)
 
-        if self.config['residual']:
+        if self.config["residual"]:
             origianl_out = self.LayerNorm(hidden_states + input_tensor)
         else:
             origianl_out = self.LayerNorm(hidden_states)
@@ -134,7 +198,15 @@ class FeedForward(nn.Module):
 
     """
 
-    def __init__(self, hidden_size, inner_size, hidden_dropout_prob, hidden_act, layer_norm_eps, config):
+    def __init__(
+        self,
+        hidden_size,
+        inner_size,
+        hidden_dropout_prob,
+        hidden_act,
+        layer_norm_eps,
+        config,
+    ):
         super(FeedForward, self).__init__()
         self.config = config
         self.dense_1 = nn.Linear(hidden_size, inner_size)
@@ -142,7 +214,6 @@ class FeedForward(nn.Module):
         self.dense_2 = nn.Linear(inner_size, hidden_size)
         self.LayerNorm = nn.LayerNorm(hidden_size, eps=layer_norm_eps)
         self.dropout = nn.Dropout(hidden_dropout_prob)  # ori
-
 
     def get_hidden_act(self, act):
         ACT2FN = {
@@ -174,29 +245,37 @@ class FeedForward(nn.Module):
         hidden_states = self.dense_2(hidden_states)
         hidden_states = self.dropout(hidden_states)
 
-        if self.config['dense']:
+        if self.config["dense"]:
             hidden_states = self.LayerNorm(hidden_states + input_tensor + ori_x)
-        elif self.config['residual']:
+        elif self.config["residual"]:
             hidden_states = self.LayerNorm(hidden_states + input_tensor)
         else:
             hidden_states = self.LayerNorm(hidden_states)
 
         return hidden_states
 
-class FMBlock(nn.Module):
-    def __init__(self,
-                 hidden_size,
-                 intermediate_size,
-                 hidden_dropout_prob,
-                 hidden_act,
-                 layer_norm_eps,
-                 i,
-                 config,
-                 ) -> None:
-        super().__init__()
-        self.intermediate = FeedForward(hidden_size, intermediate_size, hidden_dropout_prob, hidden_act, layer_norm_eps, config)
-        self.filter_mixer_layer = FilterMixerLayer(hidden_size, i, config)
 
+class FMBlock(nn.Module):
+    def __init__(
+        self,
+        hidden_size,
+        intermediate_size,
+        hidden_dropout_prob,
+        hidden_act,
+        layer_norm_eps,
+        i,
+        config,
+    ) -> None:
+        super().__init__()
+        self.intermediate = FeedForward(
+            hidden_size,
+            intermediate_size,
+            hidden_dropout_prob,
+            hidden_act,
+            layer_norm_eps,
+            config,
+        )
+        self.filter_mixer_layer = FilterMixerLayer(hidden_size, i, config)
 
     def forward(self, x):
         out = self.filter_mixer_layer(x)
@@ -205,37 +284,37 @@ class FMBlock(nn.Module):
 
 
 class Encoder(nn.Module):
-    r""" One TransformerEncoder consists of several TransformerLayers.
+    r"""One TransformerEncoder consists of several TransformerLayers.
 
-        - n_layers(num): num of transformer layers in transformer encoder. Default: 2
-        - n_heads(num): num of attention heads for multi-head attention layer. Default: 2
-        - hidden_size(num): the input and output hidden size. Default: 64
-        - inner_size(num): the dimensionality in feed-forward layer. Default: 256
-        - hidden_dropout_prob(float): probability of an element to be zeroed. Default: 0.5
-        - attn_dropout_prob(float): probability of an attention score to be zeroed. Default: 0.5
-        - hidden_act(str): activation function in feed-forward layer. Default: 'gelu'
-                      candidates: 'gelu', 'relu', 'swish', 'tanh', 'sigmoid'
-        - layer_norm_eps(float): a value added to the denominator for numerical stability. Default: 1e-12
+    - n_layers(num): num of transformer layers in transformer encoder. Default: 2
+    - n_heads(num): num of attention heads for multi-head attention layer. Default: 2
+    - hidden_size(num): the input and output hidden size. Default: 64
+    - inner_size(num): the dimensionality in feed-forward layer. Default: 256
+    - hidden_dropout_prob(float): probability of an element to be zeroed. Default: 0.5
+    - attn_dropout_prob(float): probability of an attention score to be zeroed. Default: 0.5
+    - hidden_act(str): activation function in feed-forward layer. Default: 'gelu'
+                  candidates: 'gelu', 'relu', 'swish', 'tanh', 'sigmoid'
+    - layer_norm_eps(float): a value added to the denominator for numerical stability. Default: 1e-12
 
     """
 
     def __init__(
-            self,
-            n_layers=2,
-            hidden_size=64,
-            inner_size=256,
-            hidden_dropout_prob=0.5,
-            hidden_act='gelu',
-            layer_norm_eps=1e-12,
-            inner_skip_type='straight',
-            outer_skip_type='straight',
-            simgcl_lambda=0,
-            inner_wide=False,
-            outer_wide=False,
-            add_detach=False,
-            fine_grained=26,
-            learnable=False,
-            config=None,
+        self,
+        n_layers=2,
+        hidden_size=64,
+        inner_size=256,
+        hidden_dropout_prob=0.5,
+        hidden_act="gelu",
+        layer_norm_eps=1e-12,
+        inner_skip_type="straight",
+        outer_skip_type="straight",
+        simgcl_lambda=0,
+        inner_wide=False,
+        outer_wide=False,
+        add_detach=False,
+        fine_grained=26,
+        learnable=False,
+        config=None,
     ):
 
         super(Encoder, self).__init__()
@@ -243,7 +322,7 @@ class Encoder(nn.Module):
         self.outer_skip_type = outer_skip_type
         self.simgcl_lambda = simgcl_lambda
 
-        self.n_layers = config['n_layers']
+        self.n_layers = config["n_layers"]
 
         self.layer = nn.ModuleList()
         for n in range(self.n_layers):
@@ -254,10 +333,9 @@ class Encoder(nn.Module):
                 hidden_act,
                 layer_norm_eps,
                 n,
-                config)
+                config,
+            )
             self.layer.append(self.fmblock)
-
-
 
     def forward(self, hidden_states, output_all_encoded_layers):
         """
@@ -277,10 +355,13 @@ class Encoder(nn.Module):
             if self.training:
                 # simgcl
                 # print("hidden_states:!!!!!!!!!!!!!!!!!!!!", layer_module)
-                random_noise = torch.FloatTensor(hidden_states.shape).uniform_(0, 1).to('cuda')
-                hidden_states += self.simgcl_lambda * torch.multiply(torch.sign(hidden_states),
-                                                                     torch.nn.functional.normalize(random_noise,
-                                                                                                   p=2, dim=1))
+                random_noise = (
+                    torch.FloatTensor(hidden_states.shape).uniform_(0, 1).to("cuda")
+                )
+                hidden_states += self.simgcl_lambda * torch.multiply(
+                    torch.sign(hidden_states),
+                    torch.nn.functional.normalize(random_noise, p=2, dim=1),
+                )
             hidden_states = layer_module(hidden_states)
             if output_all_encoded_layers:
                 all_encoder_layers.append(hidden_states)

@@ -5,6 +5,7 @@ from recbole.model.abstract_recommender import SequentialRecommender
 from recbole.model.layers_slime import Encoder
 from recbole.model.loss import BPRLoss
 
+
 class SLIME4Rec(SequentialRecommender):
     r"""
     SASRec is the first sequential recommender based on self-attentive mechanism.
@@ -18,63 +19,68 @@ class SLIME4Rec(SequentialRecommender):
         super(SLIME4Rec, self).__init__(config, dataset)
 
         # load parameters info
-        self.n_layers = config['n_layers']
-        self.n_heads = config['n_heads']
-        self.hidden_size = config['hidden_size']  # same as embedding_size
-        self.inner_size = config['inner_size']  # the dimensionality in feed-forward layer
-        self.hidden_dropout_prob = config['hidden_dropout_prob']
-        self.attn_dropout_prob = config['attn_dropout_prob']
-        self.hidden_act = config['hidden_act']
-        self.layer_norm_eps = config['layer_norm_eps']
+        self.n_layers = config["n_layers"]
+        self.n_heads = config["n_heads"]
+        self.hidden_size = config["hidden_size"]  # same as embedding_size
+        self.inner_size = config[
+            "inner_size"
+        ]  # the dimensionality in feed-forward layer
+        self.hidden_dropout_prob = config["hidden_dropout_prob"]
+        self.attn_dropout_prob = config["attn_dropout_prob"]
+        self.hidden_act = config["hidden_act"]
+        self.layer_norm_eps = config["layer_norm_eps"]
 
-        self.lmd = config['lmd']
-        self.lmd_sem = config['lmd_sem']
+        self.lmd = config["lmd"]
+        self.lmd_sem = config["lmd_sem"]
 
-        self.initializer_range = config['initializer_range']
-        self.loss_type = config['loss_type']
+        self.initializer_range = config["initializer_range"]
+        self.loss_type = config["loss_type"]
         # dxy
-        self.inner_skip_type = config['inner_skip_type']
-        self.outer_skip_type = config['outer_skip_type']
-        self.inner_wide = config['inner_wide']
-        self.outer_wide = config['outer_wide']
-        self.add_detach = config['add_detach']
-        self.fine_grained = config['fine_grained']
-        self.learnable = config['learnable']
-        self.simgcl_lambda = config['simgcl_lambda']
+        self.inner_skip_type = config["inner_skip_type"]
+        self.outer_skip_type = config["outer_skip_type"]
+        self.inner_wide = config["inner_wide"]
+        self.outer_wide = config["outer_wide"]
+        self.add_detach = config["add_detach"]
+        self.fine_grained = config["fine_grained"]
+        self.learnable = config["learnable"]
+        self.simgcl_lambda = config["simgcl_lambda"]
 
         # define layers and loss
-        self.item_embedding = nn.Embedding(self.n_items, self.hidden_size, padding_idx=0)
+        self.item_embedding = nn.Embedding(
+            self.n_items, self.hidden_size, padding_idx=0
+        )
         self.position_embedding = nn.Embedding(self.max_seq_length, self.hidden_size)
         self.my_encoder = Encoder(
-        n_layers=self.n_layers,
-        hidden_size=self.hidden_size,
-        inner_size=self.inner_size,
-        hidden_dropout_prob=self.hidden_dropout_prob,
-        hidden_act=self.hidden_act,
-        layer_norm_eps=self.layer_norm_eps,
-        inner_skip_type=self.inner_skip_type,
-        outer_skip_type=self.outer_skip_type,
-        simgcl_lambda=self.simgcl_lambda,
-        inner_wide=self.inner_wide,
-        outer_wide=self.outer_wide,
-        add_detach=self.add_detach,
-        fine_grained=self.fine_grained,
-        learnable=self.learnable,
-        config=config)
+            n_layers=self.n_layers,
+            hidden_size=self.hidden_size,
+            inner_size=self.inner_size,
+            hidden_dropout_prob=self.hidden_dropout_prob,
+            hidden_act=self.hidden_act,
+            layer_norm_eps=self.layer_norm_eps,
+            inner_skip_type=self.inner_skip_type,
+            outer_skip_type=self.outer_skip_type,
+            simgcl_lambda=self.simgcl_lambda,
+            inner_wide=self.inner_wide,
+            outer_wide=self.outer_wide,
+            add_detach=self.add_detach,
+            fine_grained=self.fine_grained,
+            learnable=self.learnable,
+            config=config,
+        )
         self.LayerNorm = nn.LayerNorm(self.hidden_size, eps=self.layer_norm_eps)
         self.dropout = nn.Dropout(self.hidden_dropout_prob)
 
-        if self.loss_type == 'BPR':
+        if self.loss_type == "BPR":
             self.loss_fct = BPRLoss()
-        elif self.loss_type == 'CE':
+        elif self.loss_type == "CE":
             self.loss_fct = nn.CrossEntropyLoss()
         else:
             raise NotImplementedError("Make sure 'loss_type' in ['BPR', 'CE']!")
 
-        self.ssl = config['contrast']
-        self.tau = config['tau']
-        self.sim = config['sim']
-        self.batch_size = config['train_batch_size']
+        self.ssl = config["contrast"]
+        self.tau = config["tau"]
+        self.sim = config["sim"]
+        self.batch_size = config["train_batch_size"]
         # self.mask_default = self.mask_correlated_samples(batch_size=self.batch_size)
         self.aug_nce_fct = nn.CrossEntropyLoss()
         self.sem_aug_nce_fct = nn.CrossEntropyLoss()
@@ -83,7 +89,7 @@ class SLIME4Rec(SequentialRecommender):
         self.apply(self._init_weights)
 
     def _init_weights(self, module):
-        """ Initialize the weights """
+        """Initialize the weights"""
         if isinstance(module, (nn.Linear, nn.Embedding)):
             # Slightly different from the TF version which uses truncated_normal for initialization
             # cf https://github.com/pytorch/pytorch/pull/5617
@@ -108,7 +114,9 @@ class SLIME4Rec(SequentialRecommender):
     def get_attention_mask(self, item_seq):
         """Generate left-to-right uni-directional attention mask for multi-head attention."""
         attention_mask = (item_seq > 0).long()
-        extended_attention_mask = attention_mask.unsqueeze(1).unsqueeze(2)  # torch.int64
+        extended_attention_mask = attention_mask.unsqueeze(1).unsqueeze(
+            2
+        )  # torch.int64
         # mask for left-to-right unidirectional
         max_len = attention_mask.size(-1)
         attn_shape = (1, max_len, max_len)
@@ -117,21 +125,29 @@ class SLIME4Rec(SequentialRecommender):
         subsequent_mask = subsequent_mask.long().to(item_seq.device)
 
         extended_attention_mask = extended_attention_mask * subsequent_mask
-        extended_attention_mask = extended_attention_mask.to(dtype=next(self.parameters()).dtype)  # fp16 compatibility
+        extended_attention_mask = extended_attention_mask.to(
+            dtype=next(self.parameters()).dtype
+        )  # fp16 compatibility
         extended_attention_mask = (1.0 - extended_attention_mask) * -10000.0
         return extended_attention_mask
 
     def get_bi_attention_mask(self, item_seq):
         """Generate bidirectional attention mask for multi-head attention."""
         attention_mask = (item_seq > 0).long()
-        extended_attention_mask = attention_mask.unsqueeze(1).unsqueeze(2)  # torch.int64
+        extended_attention_mask = attention_mask.unsqueeze(1).unsqueeze(
+            2
+        )  # torch.int64
         # bidirectional mask
-        extended_attention_mask = extended_attention_mask.to(dtype=next(self.parameters()).dtype)  # fp16 compatibility
+        extended_attention_mask = extended_attention_mask.to(
+            dtype=next(self.parameters()).dtype
+        )  # fp16 compatibility
         extended_attention_mask = (1.0 - extended_attention_mask) * -10000.0
         return extended_attention_mask
 
     def forward(self, item_seq, item_seq_len):
-        position_ids = torch.arange(item_seq.size(1), dtype=torch.long, device=item_seq.device)
+        position_ids = torch.arange(
+            item_seq.size(1), dtype=torch.long, device=item_seq.device
+        )
         position_ids = position_ids.unsqueeze(0).expand_as(item_seq)
         position_embedding = self.position_embedding(position_ids)
 
@@ -149,11 +165,15 @@ class SLIME4Rec(SequentialRecommender):
         return output  # [B H]
 
     def gen_ran_output(self, item_seq, item_seq_len, vice_model):
-        for (adv_name, adv_param), (name, param) in zip(vice_model.named_parameters(), self.named_parameters()):
-            if name.split('.')[0] == 'proj_head':
+        for (adv_name, adv_param), (name, param) in zip(
+            vice_model.named_parameters(), self.named_parameters()
+        ):
+            if name.split(".")[0] == "proj_head":
                 adv_param.data = param.data
             else:
-                adv_param.data = param.data + self.simgrace_eta * torch.normal(0, torch.ones_like(param.data) * param.data.std()).to('cuda')
+                adv_param.data = param.data + self.simgrace_eta * torch.normal(
+                    0, torch.ones_like(param.data) * param.data.std()
+                ).to("cuda")
         seq_output_vice = vice_model.forward(item_seq, item_seq_len)
         return seq_output_vice
 
@@ -165,7 +185,7 @@ class SLIME4Rec(SequentialRecommender):
         # seq_output_vice = self.gen_ran_output(item_seq, item_seq_len, vice_model)
         seq_output = self.forward(item_seq, item_seq_len)
         pos_items = interaction[self.POS_ITEM_ID]
-        if self.loss_type == 'BPR':
+        if self.loss_type == "BPR":
             neg_items = interaction[self.NEG_ITEM_ID]
             pos_items_emb = self.item_embedding(pos_items)
             neg_items_emb = self.item_embedding(neg_items)
@@ -178,30 +198,51 @@ class SLIME4Rec(SequentialRecommender):
             loss = self.loss_fct(logits, pos_items)
 
         # Unsupervised NCE
-        if self.ssl in ['us', 'un']:
+        if self.ssl in ["us", "un"]:
             aug_seq_output = self.forward(item_seq, item_seq_len)
-            nce_logits, nce_labels = self.info_nce(seq_output, aug_seq_output, temp=self.tau,
-                                                   batch_size=item_seq_len.shape[0], sim=self.sim)
+            nce_logits, nce_labels = self.info_nce(
+                seq_output,
+                aug_seq_output,
+                temp=self.tau,
+                batch_size=item_seq_len.shape[0],
+                sim=self.sim,
+            )
             loss += self.lmd * self.aug_nce_fct(nce_logits, nce_labels)
 
         # Supervised NCE
-        if self.ssl in ['us', 'su']:
-            sem_aug, sem_aug_lengths = interaction['sem_aug'], interaction['sem_aug_lengths']
+        if self.ssl in ["us", "su"]:
+            sem_aug, sem_aug_lengths = (
+                interaction["sem_aug"],
+                interaction["sem_aug_lengths"],
+            )
             sem_aug_seq_output = self.forward(sem_aug, sem_aug_lengths)
 
-            sem_nce_logits, sem_nce_labels = self.info_nce(seq_output, sem_aug_seq_output, temp=self.tau,
-                                                           batch_size=item_seq_len.shape[0], sim=self.sim)
+            sem_nce_logits, sem_nce_labels = self.info_nce(
+                seq_output,
+                sem_aug_seq_output,
+                temp=self.tau,
+                batch_size=item_seq_len.shape[0],
+                sim=self.sim,
+            )
 
             loss += self.lmd_sem * self.aug_nce_fct(sem_nce_logits, sem_nce_labels)
 
-        if self.ssl == 'us_x':
+        if self.ssl == "us_x":
             aug_seq_output = self.forward(item_seq, item_seq_len)
 
-            sem_aug, sem_aug_lengths = interaction['sem_aug'], interaction['sem_aug_lengths']
+            sem_aug, sem_aug_lengths = (
+                interaction["sem_aug"],
+                interaction["sem_aug_lengths"],
+            )
             sem_aug_seq_output = self.forward(sem_aug, sem_aug_lengths)
 
-            sem_nce_logits, sem_nce_labels = self.info_nce(aug_seq_output, sem_aug_seq_output, temp=self.tau,
-                                                           batch_size=item_seq_len.shape[0], sim=self.sim)
+            sem_nce_logits, sem_nce_labels = self.info_nce(
+                aug_seq_output,
+                sem_aug_seq_output,
+                temp=self.tau,
+                batch_size=item_seq_len.shape[0],
+                sim=self.sim,
+            )
 
             loss += self.lmd_sem * self.aug_nce_fct(sem_nce_logits, sem_nce_labels)
 
@@ -216,7 +257,7 @@ class SLIME4Rec(SequentialRecommender):
             mask[batch_size + i, i] = 0
         return mask
 
-    def info_nce(self, z_i, z_j, temp, batch_size, sim='dot'):
+    def info_nce(self, z_i, z_j, temp, batch_size, sim="dot"):
         """
         We do not sample negative examples explicitly.
         Instead, given a positive pair, similar to (Chen et al., 2017), we treat the other 2(N − 1) augmented examples within a minibatch as negative examples.
@@ -225,9 +266,12 @@ class SLIME4Rec(SequentialRecommender):
 
         z = torch.cat((z_i, z_j), dim=0)
 
-        if sim == 'cos':
-            sim = nn.functional.cosine_similarity(z.unsqueeze(1), z.unsqueeze(0), dim=2) / temp
-        elif sim == 'dot':
+        if sim == "cos":
+            sim = (
+                nn.functional.cosine_similarity(z.unsqueeze(1), z.unsqueeze(0), dim=2)
+                / temp
+            )
+        elif sim == "dot":
             sim = torch.mm(z, z.T) / temp
 
         sim_i_j = torch.diag(sim, batch_size)
@@ -321,7 +365,5 @@ class SLIME4Rec(SequentialRecommender):
         item_seq_len = interaction[self.ITEM_SEQ_LEN]
         seq_output = self.forward(item_seq, item_seq_len)
         test_items_emb = self.item_embedding.weight
-        scores = torch.matmul(
-            seq_output, test_items_emb.transpose(0, 1)
-        )
+        scores = torch.matmul(seq_output, test_items_emb.transpose(0, 1))
         return scores

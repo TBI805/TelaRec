@@ -6,6 +6,7 @@ from recbole.model.loss import BPRLoss
 import math
 import torch.nn.functional as F
 
+
 class STARRec(SequentialRecommender):
     def __init__(self, config, dataset):
         super(STARRec, self).__init__(config, dataset)
@@ -31,16 +32,19 @@ class STARRec(SequentialRecommender):
         self.LayerNorm = nn.LayerNorm(self.hidden_size, eps=1e-12)
         self.dropout = nn.Dropout(self.dropout_prob)
 
-        self.mamba_layers = nn.ModuleList([
-            MambaLayer(
-                d_model=self.hidden_size,
-                d_state=self.d_state,
-                d_conv=self.d_conv,
-                expand=self.expand,
-                dropout=self.dropout_prob,
-                num_layers=self.num_layers,
-            ) for _ in range(self.num_layers)
-        ])
+        self.mamba_layers = nn.ModuleList(
+            [
+                MambaLayer(
+                    d_model=self.hidden_size,
+                    d_state=self.d_state,
+                    d_conv=self.d_conv,
+                    expand=self.expand,
+                    dropout=self.dropout_prob,
+                    num_layers=self.num_layers,
+                )
+                for _ in range(self.num_layers)
+            ]
+        )
 
         self.attention = MultiHeadAttention(
             n_heads=self.n_heads,
@@ -50,8 +54,12 @@ class STARRec(SequentialRecommender):
             layer_norm_eps=self.layer_norm_eps,
         )
         self.weights_attn = nn.Parameter(torch.tensor([0.5, 0.5], dtype=torch.float32))
-        self.MOELayer = MoE(d_model=self.hidden_size, n_experts=8, expert_hidden_size=4 * self.hidden_size,
-                            dropout=self.dropout_prob)
+        self.MOELayer = MoE(
+            d_model=self.hidden_size,
+            n_experts=8,
+            expert_hidden_size=4 * self.hidden_size,
+            dropout=self.dropout_prob,
+        )
 
         if self.loss_type == "BPR":
             self.loss_fct = BPRLoss()
@@ -172,12 +180,12 @@ class FeedForward(nn.Module):
 
 class MultiHeadAttention(nn.Module):
     def __init__(
-            self,
-            n_heads,
-            hidden_size,
-            hidden_dropout_prob,
-            attn_dropout_prob,
-            layer_norm_eps,
+        self,
+        n_heads,
+        hidden_size,
+        hidden_dropout_prob,
+        attn_dropout_prob,
+        layer_norm_eps,
     ):
         super(MultiHeadAttention, self).__init__()
         if hidden_size % n_heads != 0:
@@ -227,7 +235,9 @@ class MultiHeadAttention(nn.Module):
     def forward(self, input_tensor):
         # 1-level enhancement
         x_raw = input_tensor
-        x_raw = x_raw * torch.sigmoid(x_raw.matmul(self.gating_weight) + self.gating_bias)
+        x_raw = x_raw * torch.sigmoid(
+            x_raw.matmul(self.gating_weight) + self.gating_bias
+        )
         x_m = torch.stack((self.metric_w1 * x_raw, self.metric_w2 * x_raw)).mean(0)
         item_sim = self.sim(x_m, x_m)
         item_sim[item_sim < 0] = 0.01
@@ -242,8 +252,9 @@ class MultiHeadAttention(nn.Module):
 
         attention_scores = torch.matmul(query_layer, key_layer)
         weights = F.softmax(self.weights, dim=0)
-        attention_scores = (weights[0] * attention_scores + weights[1] * item_sim.unsqueeze(
-            1)) / self.sqrt_attention_head_size
+        attention_scores = (
+            weights[0] * attention_scores + weights[1] * item_sim.unsqueeze(1)
+        ) / self.sqrt_attention_head_size
 
         attention_probs = self.softmax(attention_scores)
 
@@ -265,11 +276,16 @@ class MoE(nn.Module):
     def __init__(self, d_model, n_experts, expert_hidden_size, dropout):
         super(MoE, self).__init__()
         self.n_experts = n_experts
-        self.experts = nn.ModuleList([nn.Sequential(
-            nn.Linear(d_model, expert_hidden_size),
-            nn.GELU(),
-            nn.Linear(expert_hidden_size, d_model)
-        ) for _ in range(n_experts)])
+        self.experts = nn.ModuleList(
+            [
+                nn.Sequential(
+                    nn.Linear(d_model, expert_hidden_size),
+                    nn.GELU(),
+                    nn.Linear(expert_hidden_size, d_model),
+                )
+                for _ in range(n_experts)
+            ]
+        )
 
         self.gate = nn.Linear(d_model, n_experts)
         self.dropout = nn.Dropout(dropout)
@@ -283,7 +299,7 @@ class MoE(nn.Module):
 
         expert_outputs = torch.stack([expert(x) for expert in self.experts], dim=-1)
 
-        hidden_states = torch.einsum('bldn,bln->bld', expert_outputs, gate_scores)
+        hidden_states = torch.einsum("bldn,bln->bld", expert_outputs, gate_scores)
 
         hidden_states = self.dropout(hidden_states)
         hidden_states = self.LayerNorm(hidden_states + x)
