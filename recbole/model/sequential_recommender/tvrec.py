@@ -61,7 +61,7 @@ class TVRec(SequentialRecommender):
             num_hidden_layers=self.num_hidden_layers,
             max_seq_length=self.max_seq_length,
             M=self.M,
-            device=self.device
+            device=self.device,
         )
 
         if self.loss_type == "BPR":
@@ -96,14 +96,16 @@ class TVRec(SequentialRecommender):
             item_emb = item_emb + position_embedding
         return self.dropout(self.LayerNorm(item_emb))
 
-    def forward(self, item_seq, item_seq_len, all_sequence_output=False, inference=False):
+    def forward(
+        self, item_seq, item_seq_len, all_sequence_output=False, inference=False
+    ):
         sequence_emb = self.get_sequence_emb(item_seq, pos_emb=False)
-        pad_mask = (item_seq == 0)
+        pad_mask = item_seq == 0
 
         item_encoded_layers = self.item_encoder(
             [sequence_emb, pad_mask],
             output_all_encoded_layers=True,
-            inference=inference
+            inference=inference,
         )
 
         if all_sequence_output:
@@ -155,9 +157,13 @@ class TVRec(SequentialRecommender):
         # Add orthogonal regularization
         ortho_reg = 0.0
         for block in self.item_encoder.blocks:
-            if hasattr(block.layer, 'basis') and isinstance(block.layer.basis, nn.Parameter):
+            if hasattr(block.layer, "basis") and isinstance(
+                block.layer.basis, nn.Parameter
+            ):
                 basis = block.layer.basis  # [m, K+1, 2]
-                ortho_reg += self.orthogonal_regularization(basis, weight=self.reg_weight)
+                ortho_reg += self.orthogonal_regularization(
+                    basis, weight=self.reg_weight
+                )
 
         return loss + ortho_reg
 
@@ -182,8 +188,18 @@ class TVRec(SequentialRecommender):
 class NVRecEncoder(nn.Module):
     """Encoder composed of multiple NVRecBlock layers"""
 
-    def __init__(self, hidden_size, inner_size, hidden_dropout_prob, hidden_act,
-                 layer_norm_eps, num_hidden_layers, max_seq_length, M, device):
+    def __init__(
+        self,
+        hidden_size,
+        inner_size,
+        hidden_dropout_prob,
+        hidden_act,
+        layer_norm_eps,
+        num_hidden_layers,
+        max_seq_length,
+        M,
+        device,
+    ):
         super(NVRecEncoder, self).__init__()
 
         block = NVRecBlock(
@@ -194,9 +210,11 @@ class NVRecEncoder(nn.Module):
             layer_norm_eps=layer_norm_eps,
             max_seq_length=max_seq_length,
             M=M,
-            device=device
+            device=device,
         )
-        self.blocks = nn.ModuleList([copy.deepcopy(block) for _ in range(num_hidden_layers)])
+        self.blocks = nn.ModuleList(
+            [copy.deepcopy(block) for _ in range(num_hidden_layers)]
+        )
 
     def forward(self, hidden_states, output_all_encoded_layers=False, inference=False):
         hidden_states, pad_mask = hidden_states
@@ -216,8 +234,17 @@ class NVRecEncoder(nn.Module):
 class NVRecBlock(nn.Module):
     """A single block in the NVRec encoder"""
 
-    def __init__(self, hidden_size, inner_size, hidden_dropout_prob, hidden_act,
-                 layer_norm_eps, max_seq_length, M, device):
+    def __init__(
+        self,
+        hidden_size,
+        inner_size,
+        hidden_dropout_prob,
+        hidden_act,
+        layer_norm_eps,
+        max_seq_length,
+        M,
+        device,
+    ):
         super(NVRecBlock, self).__init__()
         self.layer = NVRecLayer(
             hidden_size=hidden_size,
@@ -225,14 +252,14 @@ class NVRecBlock(nn.Module):
             layer_norm_eps=layer_norm_eps,
             max_seq_length=max_seq_length,
             M=M,
-            device=device
+            device=device,
         )
         self.feed_forward = TVFeedForward(
             hidden_size=hidden_size,
             inner_size=inner_size,
             hidden_dropout_prob=hidden_dropout_prob,
             hidden_act=hidden_act,
-            layer_norm_eps=layer_norm_eps
+            layer_norm_eps=layer_norm_eps,
         )
 
     def forward(self, hidden_states, inference=False):
@@ -249,8 +276,15 @@ class NVRecLayer(nn.Module):
     using a basis of eigenvectors.
     """
 
-    def __init__(self, hidden_size, hidden_dropout_prob, layer_norm_eps,
-                 max_seq_length, M, device):
+    def __init__(
+        self,
+        hidden_size,
+        hidden_dropout_prob,
+        layer_norm_eps,
+        max_seq_length,
+        M,
+        device,
+    ):
         super(NVRecLayer, self).__init__()
         self.hidden_size = hidden_size
         self.out_dropout = nn.Dropout(hidden_dropout_prob)
@@ -262,17 +296,30 @@ class NVRecLayer(nn.Module):
         self.M = M
 
         if M > 0:
-            self.basis = nn.Parameter(torch.randn(M, self.K + 1, 2, dtype=torch.float32) * 1e-3)
-            self.c_t = nn.Parameter(torch.randn(self.pad_seq_len, M, dtype=torch.float32) * 1e-3)
+            self.basis = nn.Parameter(
+                torch.randn(M, self.K + 1, 2, dtype=torch.float32) * 1e-3
+            )
+            self.c_t = nn.Parameter(
+                torch.randn(self.pad_seq_len, M, dtype=torch.float32) * 1e-3
+            )
         else:
-            self.register_buffer('basis', torch.stack([
-                torch.eye(self.seq_len + 1),
-                torch.zeros(self.seq_len + 1, self.seq_len + 1)
-            ], dim=2))
-            self.c_t = nn.Parameter(torch.randn(self.pad_seq_len, self.seq_len + 1, dtype=torch.float32) * 1e-3)
+            self.register_buffer(
+                "basis",
+                torch.stack(
+                    [
+                        torch.eye(self.seq_len + 1),
+                        torch.zeros(self.seq_len + 1, self.seq_len + 1),
+                    ],
+                    dim=2,
+                ),
+            )
+            self.c_t = nn.Parameter(
+                torch.randn(self.pad_seq_len, self.seq_len + 1, dtype=torch.float32)
+                * 1e-3
+            )
 
-        self.register_buffer('mask', torch.ones(self.pad_seq_len, self.seq_len, 2))
-        self.mask[self.seq_len:] = 0
+        self.register_buffer("mask", torch.ones(self.pad_seq_len, self.seq_len, 2))
+        self.mask[self.seq_len :] = 0
 
         self.func_H = None
         self.gft, self.igft, self.L = self._init_transform_matrix()
@@ -286,11 +333,11 @@ class NVRecLayer(nn.Module):
     def _init_transform_matrix(self):
         A = self._adjacency_matrix()
         lmd, igft_matrix = torch.linalg.eig(A)
-        L = torch.stack([lmd ** i for i in range(self.K + 1)], dim=1)
+        L = torch.stack([lmd**i for i in range(self.K + 1)], dim=1)
         return torch.linalg.inv(igft_matrix), igft_matrix, L
 
     def _pad_tensor(self, tensor):
-        pad_item = torch.zeros_like(tensor[:, :self.K - 1, :])
+        pad_item = torch.zeros_like(tensor[:, : self.K - 1, :])
         return torch.cat([tensor, pad_item], axis=1)
 
     def calculate_func_H(self):
@@ -314,7 +361,9 @@ class NVRecLayer(nn.Module):
         else:
             x_tilde = self.gft @ padded_tensor.to(torch.complex64)
             B = torch.view_as_complex(self.basis)
-            H = self.c_t.to(torch.complex64) @ (B / torch.norm(B, p=2, dim=1, keepdim=True))
+            H = self.c_t.to(torch.complex64) @ (
+                B / torch.norm(B, p=2, dim=1, keepdim=True)
+            )
             L = self.L
             F = self.igft * (H @ L.T)
             x = F @ x_tilde
@@ -334,7 +383,9 @@ class TVFeedForward(nn.Module):
     Point-wise feed-forward layer with two dense layers.
     """
 
-    def __init__(self, hidden_size, inner_size, hidden_dropout_prob, hidden_act, layer_norm_eps):
+    def __init__(
+        self, hidden_size, inner_size, hidden_dropout_prob, hidden_act, layer_norm_eps
+    ):
         super(TVFeedForward, self).__init__()
         self.dense_1 = nn.Linear(hidden_size, inner_size)
         self.intermediate_act_fn = self._get_hidden_act(hidden_act)

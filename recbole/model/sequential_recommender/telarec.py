@@ -107,9 +107,7 @@ class ThermoelasticLayer(nn.Module):
         spec_context = torch.log1p(torch.abs(U0) + torch.abs(V0))
         spec_context = spec_context.mean(dim=-1, keepdim=True)
         tau_base = self.tau_base[:n_freq, :].unsqueeze(0)
-        tau = self.tau_min + torch.abs(
-            tau_base + self.content_scale * spec_context
-        )
+        tau = self.tau_min + torch.abs(tau_base + self.content_scale * spec_context)
 
         c = F.softplus(self.raw_c[:n_freq, :]).unsqueeze(0) + 1e-6
         phase = c * tau
@@ -117,9 +115,7 @@ class ThermoelasticLayer(nn.Module):
         sin_term = torch.sin(phase) / c
 
         # Wave branch
-        U_wave = cos_term * U0 + sin_term * (
-            V0 + (self.alpha / 2.0) * U0
-        )
+        U_wave = cos_term * U0 + sin_term * (V0 + (self.alpha / 2.0) * U0)
 
         u = U_wave - self.beta * Theta
 
@@ -142,6 +138,7 @@ class ThermoelasticLayer(nn.Module):
         hidden_states = hidden_states + input_tensor
 
         return self.ffn(hidden_states)
+
 
 class InertialMixer(nn.Module):
     def __init__(self, d_model, hidden_rate=4, dropout=0.2):
@@ -172,6 +169,7 @@ class InertialMixer(nn.Module):
         hidden = self.LayerNorm(hidden + input_tensor)
 
         return hidden
+
 
 class TelaRec(SequentialRecommender):
     def __init__(self, config, dataset):

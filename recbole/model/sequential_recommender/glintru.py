@@ -11,12 +11,12 @@ from recbole.model.loss import BPRLoss
 
 class MultiHeadAttention(nn.Module):
     def __init__(
-            self,
-            n_heads,
-            hidden_size,
-            hidden_dropout_prob,
-            attn_dropout_prob,
-            layer_norm_eps,
+        self,
+        n_heads,
+        hidden_size,
+        hidden_dropout_prob,
+        attn_dropout_prob,
+        layer_norm_eps,
     ):
         super(MultiHeadAttention, self).__init__()
         if hidden_size % n_heads != 0:
@@ -65,10 +65,16 @@ class MultiHeadAttention(nn.Module):
         elu_key = elu(key_layer)
         query_norm_inverse = 1 / torch.norm(elu_query, dim=3, p=2)  # (L2 norm)
         key_norm_inverse = 1 / torch.norm(elu_key, dim=2, p=2)
-        normalized_query_layer = torch.einsum('mnij,mni->mnij', elu_query, query_norm_inverse)
-        normalized_key_layer = torch.einsum('mnij,mnj->mnij', elu_key, key_norm_inverse)
-        context_layer = torch.matmul(normalized_query_layer,
-                                     torch.matmul(normalized_key_layer, value_layer)) / self.sqrt_attention_head_size
+        normalized_query_layer = torch.einsum(
+            "mnij,mni->mnij", elu_query, query_norm_inverse
+        )
+        normalized_key_layer = torch.einsum("mnij,mnj->mnij", elu_key, key_norm_inverse)
+        context_layer = (
+            torch.matmul(
+                normalized_query_layer, torch.matmul(normalized_key_layer, value_layer)
+            )
+            / self.sqrt_attention_head_size
+        )
 
         context_layer = context_layer.permute(0, 2, 1, 3).contiguous()
         new_context_layer_shape = context_layer.size()[:-2] + (self.all_head_size,)
@@ -105,7 +111,9 @@ class GLINTRU(SequentialRecommender):
         self.emb_dropout = nn.Dropout(self.dropout_prob)
         self.dense1 = nn.Linear(self.embedding_size, self.hidden_size)
         self.dense2 = nn.Linear(self.embedding_size, self.hidden_size)
-        self.conv1d = nn.Conv1d(self.hidden_size, self.hidden_size, kernel_size=3, padding=1)
+        self.conv1d = nn.Conv1d(
+            self.hidden_size, self.hidden_size, kernel_size=3, padding=1
+        )
         self.gru_layers = nn.GRU(
             input_size=self.hidden_size,
             hidden_size=self.hidden_size,
@@ -120,7 +128,9 @@ class GLINTRU(SequentialRecommender):
             nn.Linear(self.hidden_size // 2, self.hidden_size),
             nn.Dropout(0.3),
         )
-        self.conv1dforgru = nn.Conv1d(self.hidden_size, self.hidden_size, kernel_size=3, padding=1)
+        self.conv1dforgru = nn.Conv1d(
+            self.hidden_size, self.hidden_size, kernel_size=3, padding=1
+        )
         self.linearattention = MultiHeadAttention(
             self.n_heads,
             self.hidden_size,

@@ -5,6 +5,7 @@ from recbole.model.loss import BPRLoss
 import torch
 import torch.nn as nn
 
+
 class Mamba4Rec(SequentialRecommender):
     def __init__(self, config, dataset):
         super(Mamba4Rec, self).__init__(config, dataset)
@@ -26,16 +27,19 @@ class Mamba4Rec(SequentialRecommender):
         self.LayerNorm = nn.LayerNorm(self.hidden_size, eps=1e-12)
         self.dropout = nn.Dropout(self.dropout_prob)
 
-        self.mamba_layers = nn.ModuleList([
-            MambaLayer(
-                d_model=self.hidden_size,
-                d_state=self.d_state,
-                d_conv=self.d_conv,
-                expand=self.expand,
-                dropout=self.dropout_prob,
-                num_layers=self.num_layers,
-            ) for _ in range(self.num_layers)
-        ])
+        self.mamba_layers = nn.ModuleList(
+            [
+                MambaLayer(
+                    d_model=self.hidden_size,
+                    d_state=self.d_state,
+                    d_conv=self.d_conv,
+                    expand=self.expand,
+                    dropout=self.dropout_prob,
+                    num_layers=self.num_layers,
+                )
+                for _ in range(self.num_layers)
+            ]
+        )
 
         if self.loss_type == "BPR":
             self.loss_fct = BPRLoss()

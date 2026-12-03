@@ -28,6 +28,7 @@ from recbole.utils import FeatureType, FeatureSource
 from timm.models.layers import trunc_normal_
 import torch.nn.functional as F
 
+
 class MLPLayers(nn.Module):
     r"""MLPLayers
 
@@ -559,7 +560,7 @@ class TransformerLayer(nn.Module):
         hidden_act,
         layer_norm_eps,
         alpha,
-        c
+        c,
     ):
         super(TransformerLayer, self).__init__()
         self.multi_head_attention = MultiHeadAttention(
@@ -580,7 +581,7 @@ class TransformerLayer(nn.Module):
     def forward(self, hidden_states, attention_mask):
         dsp = self.filter_layer(hidden_states)
         gsp = self.multi_head_attention(hidden_states, attention_mask)
-        layer_output = self.alpha * dsp + ( 1 - self.alpha ) * gsp
+        layer_output = self.alpha * dsp + (1 - self.alpha) * gsp
 
         feedforward_output = self.feed_forward(layer_output)
 
@@ -598,11 +599,11 @@ class FrequencyLayer(nn.Module):
     def forward(self, input_tensor):
         # [batch, seq_len, hidden]
         batch, seq_len, hidden = input_tensor.shape
-        x = torch.fft.rfft(input_tensor, dim=1, norm='ortho')
+        x = torch.fft.rfft(input_tensor, dim=1, norm="ortho")
 
         low_pass = x[:]
-        low_pass[:, self.c:, :] = 0
-        low_pass = torch.fft.irfft(low_pass, n=seq_len, dim=1, norm='ortho')
+        low_pass[:, self.c :, :] = 0
+        low_pass = torch.fft.irfft(low_pass, n=seq_len, dim=1, norm="ortho")
         high_pass = input_tensor - low_pass
         sequence_emb_fft = low_pass + (self.sqrt_beta**2) * high_pass
 
@@ -610,6 +611,7 @@ class FrequencyLayer(nn.Module):
         hidden_states = self.LayerNorm(hidden_states + input_tensor)
 
         return hidden_states
+
 
 class TransformerEncoder(nn.Module):
     r"""One TransformerEncoder consists of several TransformerLayers.
@@ -638,7 +640,7 @@ class TransformerEncoder(nn.Module):
         hidden_act="gelu",
         layer_norm_eps=1e-12,
         alpha=0.7,
-        c=3
+        c=3,
     ):
         super(TransformerEncoder, self).__init__()
         layer = TransformerLayer(
@@ -650,7 +652,7 @@ class TransformerEncoder(nn.Module):
             hidden_act,
             layer_norm_eps,
             alpha,
-            c
+            c,
         )
         self.layer = nn.ModuleList([copy.deepcopy(layer) for _ in range(n_layers)])
 
@@ -1677,15 +1679,20 @@ class SparseDropout(nn.Module):
         val = x._values()[mask] * (1.0 / self.kprob)
         return torch.sparse.FloatTensor(rc, val, x.shape)
 
+
 class Dynamic_Spectral_Gate(nn.Module):
     def __init__(self, dim):
         super().__init__()
-        self.complex_weight_high = nn.Parameter(torch.randn(dim, 2, dtype=torch.float32) * 0.02)
-        self.complex_weight = nn.Parameter(torch.randn(dim, 2, dtype=torch.float32) * 0.02)
+        self.complex_weight_high = nn.Parameter(
+            torch.randn(dim, 2, dtype=torch.float32) * 0.02
+        )
+        self.complex_weight = nn.Parameter(
+            torch.randn(dim, 2, dtype=torch.float32) * 0.02
+        )
 
-        trunc_normal_(self.complex_weight_high, std=.02)
-        trunc_normal_(self.complex_weight, std=.02)
-        self.threshold_param = nn.Parameter(torch.rand(1)) # * 0.5)
+        trunc_normal_(self.complex_weight_high, std=0.02)
+        trunc_normal_(self.complex_weight, std=0.02)
+        self.threshold_param = nn.Parameter(torch.rand(1))  # * 0.5)
         self.adaptive_filter = True
 
     def create_adaptive_high_freq_mask(self, x_fft):
@@ -1697,12 +1704,16 @@ class Dynamic_Spectral_Gate(nn.Module):
         # Flatten energy across H and W dimensions and then compute median
         flat_energy = energy.view(B, -1)  # Flattening H and W into a single dimension
         median_energy = flat_energy.median(dim=1, keepdim=True)[0]  # Compute median
-        median_energy = median_energy.view(B, 1)  # Reshape to match the original dimensions
+        median_energy = median_energy.view(
+            B, 1
+        )  # Reshape to match the original dimensions
 
         # Normalize energy
         normalized_energy = energy / (median_energy + 1e-6)
 
-        adaptive_mask = ((normalized_energy > self.threshold_param).float() - self.threshold_param).detach() + self.threshold_param
+        adaptive_mask = (
+            (normalized_energy > self.threshold_param).float() - self.threshold_param
+        ).detach() + self.threshold_param
         adaptive_mask = adaptive_mask.unsqueeze(-1)
 
         return adaptive_mask
@@ -1714,7 +1725,7 @@ class Dynamic_Spectral_Gate(nn.Module):
         x = x_in.to(torch.float32)
 
         # Apply FFT along the time dimension
-        x_fft = torch.fft.rfft(x, dim=1, norm='ortho')
+        x_fft = torch.fft.rfft(x, dim=1, norm="ortho")
         # x_fft = self.freq_conv(x_fft)  # [batch, freq_bins, input_size]
         # x_fft = F.gelu(self.LayerNorm(x_fft))
         weight = torch.view_as_complex(self.complex_weight)
@@ -1732,7 +1743,7 @@ class Dynamic_Spectral_Gate(nn.Module):
             x_weighted += x_weighted2
 
         # Apply Inverse FFT
-        x = torch.fft.irfft(x_weighted, n=N, dim=1, norm='ortho')
+        x = torch.fft.irfft(x_weighted, n=N, dim=1, norm="ortho")
         x = x.to(dtype)
 
         return x
